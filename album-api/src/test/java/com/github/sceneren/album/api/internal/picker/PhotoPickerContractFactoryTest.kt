@@ -2,6 +2,7 @@ package com.github.sceneren.album.api.internal.picker
 
 import androidx.activity.result.contract.ActivityResultContracts
 import com.github.sceneren.album.api.AlbumMediaFilter
+import com.github.sceneren.album.api.AlbumPhotoPickerContracts
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
@@ -41,15 +42,15 @@ class PhotoPickerContractFactoryTest {
     fun filtersMapToApprovedPickerMediaTypes() {
         assertSame(
             ActivityResultContracts.PickVisualMedia.ImageOnly,
-            AlbumMediaFilter.IMAGES.toPickerRequest().mediaType,
+            AlbumPhotoPickerContracts.createRequest(AlbumMediaFilter.IMAGES).mediaType,
         )
         assertSame(
             ActivityResultContracts.PickVisualMedia.VideoOnly,
-            AlbumMediaFilter.VIDEOS.toPickerRequest().mediaType,
+            AlbumPhotoPickerContracts.createRequest(AlbumMediaFilter.VIDEOS).mediaType,
         )
         assertSame(
             ActivityResultContracts.PickVisualMedia.ImageAndVideo,
-            AlbumMediaFilter.IMAGES_AND_VIDEOS.toPickerRequest().mediaType,
+            AlbumPhotoPickerContracts.createRequest(AlbumMediaFilter.IMAGES_AND_VIDEOS).mediaType,
         )
     }
 }

@@ -22,7 +22,6 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
-import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.ColorUtils
@@ -51,6 +50,7 @@ import com.github.sceneren.album.api.AlbumMediaChangeTracker
 import com.github.sceneren.album.api.AlbumMediaFilter
 import com.github.sceneren.album.api.AlbumMediaPermissionRequestFactory
 import com.github.sceneren.album.api.AlbumMediaType
+import com.github.sceneren.album.api.AlbumPhotoPickerContracts
 import com.github.sceneren.album.api.AlbumPickerIntentCodec
 import com.github.sceneren.album.api.AlbumPickerFileTooLargeException
 import com.github.sceneren.album.api.AlbumPickerSessionSnapshot
@@ -167,16 +167,10 @@ class AlbumPickerActivity : ComponentActivity() {
             sessionId, emptyList(), emptyList(), emptySet(), AlbumDirectory.ALL_BUCKET_ID, null, false,
         )
 
-        val photoPickerLauncher = registerForActivityResult(ActivityResultContracts.PickMultipleVisualMedia()) { uris ->
+        val photoPickerLauncher = registerForActivityResult(AlbumPhotoPickerContracts.multiple(config.requestPhotoLocation)) { uris ->
             handlePhotoPickerResult(uris)
         }
-        val photoPickerRequest = PickVisualMediaRequest.Builder().setMediaType(
-            when (config.mediaFilter) {
-                AlbumMediaFilter.IMAGES -> ActivityResultContracts.PickVisualMedia.ImageOnly
-                AlbumMediaFilter.VIDEOS -> ActivityResultContracts.PickVisualMedia.VideoOnly
-                AlbumMediaFilter.IMAGES_AND_VIDEOS -> ActivityResultContracts.PickVisualMedia.ImageAndVideo
-            },
-        ).build()
+        val photoPickerRequest = AlbumPhotoPickerContracts.createRequest(config.mediaFilter)
         photoPicker = object : com.github.sceneren.album.api.AlbumPhotoPickerLauncher {
             override val mediaFilter = config.mediaFilter
             override fun launch() = photoPickerLauncher.launch(photoPickerRequest)
@@ -697,7 +691,7 @@ class AlbumPickerActivity : ComponentActivity() {
 
     /** 执行 `requestMediaPermission` 方法定义的处理。 */
     private fun requestMediaPermission() {
-        permissionLauncher.launch(AlbumMediaPermissionRequestFactory.create(config.mediaFilter))
+        permissionLauncher.launch(AlbumMediaPermissionRequestFactory.create(this, config))
     }
 
     /** 检查宿主的相机权限声明，并在需要时先请求授权。 */

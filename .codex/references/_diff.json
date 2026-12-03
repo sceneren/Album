@@ -1,7 +1,7 @@
 {
   "diff_version": "1.0",
-  "old_scan_time": "2026-11-12 10:20:57",
-  "new_scan_time": "2026-11-12 11:41:11",
+  "old_scan_time": "2026-12-03 13:31:00",
+  "new_scan_time": "2026-12-03 14:31:21",
   "project_type": {
     "platform": "Android",
     "build": "Gradle Kotlin DSL"
@@ -17,19 +17,13 @@
     "album-api": {
       "status": "changed",
       "files": {
-        "total_old": 69,
-        "total_new": 73,
+        "total_old": 74,
+        "total_new": 74,
         "added": [
-          "com\\github\\sceneren\\album\\api\\AlbumPickerFileTooLargeException.kt",
-          "com\\github\\sceneren\\album\\api\\internal\\file\\AlbumGeneratedMediaCache.kt",
-          "com\\github\\sceneren\\album\\api\\internal\\file\\AlbumUriImageCompressor.kt",
-          "com\\github\\sceneren\\album\\api\\internal\\file\\CompletedCameraMediaSource.kt",
-          "com\\github\\sceneren\\album\\api\\internal\\mediastore\\MediaStoreChangeMonitor.kt",
-          "com\\github\\sceneren\\album\\api\\internal\\session\\AlbumSessionLocks.kt"
+          "com\\github\\sceneren\\album\\api\\internal\\file\\AlbumPhotoLocationReader.kt"
         ],
         "removed": [
-          "com\\github\\sceneren\\album\\api\\internal\\file\\AlbumFileMaterializer.kt",
-          "com\\github\\sceneren\\album\\api\\internal\\file\\MaterializedMedia.kt"
+          "com\\github\\sceneren\\album\\api\\internal\\file\\AlbumCaptureExif.kt"
         ]
       }
     }

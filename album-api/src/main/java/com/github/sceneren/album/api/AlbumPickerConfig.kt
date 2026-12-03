@@ -6,6 +6,7 @@ package com.github.sceneren.album.api
  * @property showPermissionUpgrade 外部是否允许显示“申请相册权限”入口；还需宿主 Manifest 声明当前筛选对应的全部权限，
  * 且当前未完全授权。
  */
+@OptIn(ExperimentalVersionOverloading::class)
 data class AlbumPickerConfig(
     /** 媒体过滤条件。 */
     val mediaFilter: AlbumMediaFilter,
@@ -20,6 +21,8 @@ data class AlbumPickerConfig(
     val compression: AlbumCompressionConfig = AlbumCompressionConfig(),
     /** 是否允许显示申请完整媒体权限的入口，最终还会检查宿主 Manifest 与授权状态。 */
     val showPermissionUpgrade: Boolean = true,
+    /** 选取图片时是否请求分享拍摄地点，并在相册授权入口一并请求宿主已声明的照片位置权限。 */
+    @IntroducedAt("0.4.6") val requestPhotoLocation: Boolean = false,
 ) {
     init {
         require(maxSelectionCount in 1..MAX_SELECTION_COUNT) {

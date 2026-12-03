@@ -7,7 +7,6 @@ import androidx.core.net.toUri
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.DimenRes
 import androidx.compose.animation.AnimatedVisibility
@@ -130,6 +129,7 @@ import com.github.sceneren.album.api.AlbumMedia
 import com.github.sceneren.album.api.AlbumMediaFeed
 import com.github.sceneren.album.api.AlbumMediaFilter
 import com.github.sceneren.album.api.AlbumMediaPermissionRequestFactory
+import com.github.sceneren.album.api.AlbumPhotoPickerContracts
 import com.github.sceneren.album.api.AlbumMediaSpecialFormat
 import com.github.sceneren.album.api.AlbumMediaType
 import com.github.sceneren.album.api.AlbumPickerConfig
@@ -152,6 +152,7 @@ import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.Locale
 import java.util.UUID
+import kotlin.time.Duration.Companion.milliseconds
 import androidx.compose.foundation.lazy.items as lazyListItems
 
 /**
@@ -441,12 +442,13 @@ internal fun AlbumPickerHost(
     }
 
     val photoPickerRequest = remember(config.mediaFilter) {
-        PickVisualMediaRequest.Builder()
-            .setMediaType(config.mediaFilter.toVisualMediaType())
-            .build()
+        AlbumPhotoPickerContracts.createRequest(config.mediaFilter)
+    }
+    val photoPickerContract = remember(config.requestPhotoLocation) {
+        AlbumPhotoPickerContracts.multiple(config.requestPhotoLocation)
     }
     val multiplePhotoPickerLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.PickMultipleVisualMedia(),
+        photoPickerContract,
     ) { uris ->
         handlePhotoPickerResult(uris)
     }
@@ -777,7 +779,7 @@ internal fun AlbumPickerHost(
     // Do not let a child transition (e.g. a loading spinner) indefinitely delay host dismissal.
     LaunchedEffect(isFinished) {
         if (isFinished) {
-            withTimeoutOrNull(1_000L) {
+            withTimeoutOrNull(1_000L.milliseconds) {
                 snapshotFlow { !visibilityState.currentState && visibilityState.isIdle }.first { it }
             }
             when (val completion = pendingCompletion) {
@@ -827,7 +829,7 @@ internal fun AlbumPickerHost(
                         isExternalLauncherInFlight = true
                         try {
                             permissionLauncher.launch(
-                                AlbumMediaPermissionRequestFactory.create(config.mediaFilter),
+                                AlbumMediaPermissionRequestFactory.create(applicationContext, config),
                             )
                         } catch (failure: RuntimeException) {
                             isExternalLauncherInFlight = false
@@ -860,13 +862,6 @@ private sealed interface PickerCompletion {
     data class Result(val value: AlbumPickerResult) : PickerCompletion
 
     data object Cancelled : PickerCompletion
-}
-
-/** 将当前对象转换为 `toVisualMediaType` 对应的结果。 */
-private fun AlbumMediaFilter.toVisualMediaType() = when (this) {
-    AlbumMediaFilter.IMAGES -> ActivityResultContracts.PickVisualMedia.ImageOnly
-    AlbumMediaFilter.VIDEOS -> ActivityResultContracts.PickVisualMedia.VideoOnly
-    AlbumMediaFilter.IMAGES_AND_VIDEOS -> ActivityResultContracts.PickVisualMedia.ImageAndVideo
 }
 
 /** 执行 `cameraMediaType` 方法定义的处理。 */

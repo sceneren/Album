@@ -5,7 +5,9 @@ plugins {
 android {
     namespace = providers.gradleProperty("albumUiViewNamespace").get()
     compileSdk {
-        version = release(providers.gradleProperty("androidCompileSdk").get().toInt())
+        version = release(providers.gradleProperty("androidCompileSdk").get().toInt()) {
+            minorApiLevel = providers.gradleProperty("androidCompileSdkMinor").get().toInt()
+        }
     }
 
     defaultConfig {

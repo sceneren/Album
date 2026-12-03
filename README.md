@@ -1,6 +1,6 @@
 # Album
 
-Album 是一个 Android 相册选择器，提供数据 API、传统 View 界面和 Jetpack Compose 界面。它支持图片、视频、混合媒体、多选、系统 Photo Picker、MediaStore 分页、相机拍摄、图片压缩以及选择结果文件化。
+Album 是一个 Android 相册选择器，提供数据 API、传统 View 界面和 Jetpack Compose 界面。它支持图片、视频、混合媒体、多选、系统 Photo Picker、MediaStore 分页、相机拍摄和图片压缩，并通过 URI 返回所选媒体。
 
 [![](https://jitpack.io/v/sceneren/Album.svg)](https://jitpack.io/#sceneren/Album)
 
@@ -65,7 +65,7 @@ dependencies {
 
 ## 声明权限
 
-宿主应用需要在 `AndroidManifest.xml` 中声明媒体读取权限：
+使用 Album 自有相册浏览设备媒体时，宿主按需在 `AndroidManifest.xml` 中声明对应的读取权限。
 
 ```xml
 <uses-permission
@@ -78,6 +78,13 @@ dependencies {
 
 - UI 模块会根据 `AlbumMediaFilter` 请求实际需要的权限。只使用 `album-api` 时，可用 `AlbumMediaPermissionRequestFactory.create(filter)` 生成请求列表。相机功能通过系统 Activity 完成，宿主不需要声明 `CAMERA` 权限。
 - 也可以不添加权限，默认走系统 Photo Picker。打开选择界面时，可以配置不申请权限。
+
+### 请求照片拍摄地点
+
+在需要拍摄地点的入口创建 `AlbumPickerConfig` 时，传入 `requestPhotoLocation = true`。这个开关默认 `false`，适用于图片和混合模式，与图片压缩独立。
+
+- **系统 Photo Picker** 支持此功能时，Album 会在启动选择器时请求分享所选照片的地点，由用户决定是否分享。Android 13 及以上的系统实现需要 T SDK 扩展 23 或更高版本。[AndroidX 位置分享说明](https://developer.android.com/reference/androidx/photopicker/activity/PickVisualMediaRequest.Builder#setLocationMetadataAccessRequested\(boolean\))
+- **Album 底部「允许访问所有照片」** 在 Android 10 及以上可一并申请照片位置权限。需要此功能时，在宿主 Manifest 声明 `<uses-permission android:name="android.permission.ACCESS_MEDIA_LOCATION" />`。
 
 ## 配置图片加载器
 
@@ -148,8 +155,7 @@ com.github.sceneren.album.ui.compose.AlbumUi.setVideoPlayerFactory(videoPlayerFa
 ```kotlin
 private val albumPicker = registerForActivityResult(AlbumPickerContract()) { result ->
     result?.items.orEmpty().forEach { item ->
-        // 统一使用 item.resultUri，通过 ContentResolver 流式读取、展示或上传
-        // item.originalUri 保留原始媒体身份；未压缩时两个 URI 相同
+        // 用 item.resultUri 展示或上传，用 item.originalUri 读取获准分享的原图 EXIF。
     }
 }
 
@@ -199,13 +205,15 @@ Compose 版本不声明独立 Activity。宿主负责把 `AlbumPicker` 放入自
 
 ## URI 结果与压缩文件
 
-确认后统一返回 URI，不再复制原图或原视频，也不返回文件路径：
+每个 `AlbumPickerResultItem` 包含以下字段。
 
-- `originalUri`：用户选择的原始媒体 URI。
-- `resultUri`：最终消费的 URI。未压缩、按大小跳过压缩和视频直接返回原始 URI；压缩图片返回本库 FileProvider URI。
-- `mediaType` / `compressionStatus`：媒体类型和压缩状态。
+- `originalUri` 指向用户选中的源媒体，用于读取本次授权可见的原图 EXIF。
+- `resultUri` 用于展示或上传。实际压缩时，它指向新 JPEG 的 FileProvider URI。未开启压缩、因大小跳过压缩或选中视频时，它与 `originalUri` 相同。
+- `mediaType` 和 `compressionStatus` 分别给出媒体类型和压缩状态。
 
-压缩直接从 URI 读取，只有压缩结果写入 `getExternalFilesDir(null)/luban`；没有临时原图副本。相机原有输出保留并直接返回 URI。
+压缩直接读取源 URI，将重新编码的 JPEG 写入 `getExternalFilesDir(null)/luban`。原图的拍摄时间、GPS 和设备信息不会复制到压缩图。
+
+在协程中调用 `albumApi.readPhotoLatLong(context, item)` 即可从 `originalUri` 读取坐标，返回顺序为 `[纬度, 经度]`。Demo 在选图前开启「请求照片拍摄地点」后，按经度在前显示 `经纬度：120.625000,-33.875000`。原图没有 GPS 或系统未分享位置时，方法返回 `null`，Demo 显示 `经纬度：未获取到`。[Kotlin 读取示例](docs/相册选择器使用说明.md#从原图读取拍摄地点)
 
 宿主在 IO 线程使用 `contentResolver.openInputStream(item.resultUri)` 流式上传。原始 URI 依赖提供方媒体仍存在且授权有效；Photo Picker 会尽可能保留持久读取授权。跨应用传递使用 URI 和临时读取授权。
 
@@ -228,7 +236,7 @@ Compose 版本不声明独立 Activity。宿主负责把 `AlbumPicker` 放入自
 
 | 第三方库 | GitHub 地址 | 在项目中的用途 |
 | --- | --- | --- |
-| Luban（鲁班） | [Curzibn/Luban](https://github.com/Curzibn/Luban) | 在 `album-api` 中用于选择结果的图片压缩。用户确认选择后，根据压缩配置处理符合条件的图片，并返回压缩后的文件路径；视频不参与压缩。 |
+| Luban（鲁班） | [Curzibn/Luban](https://github.com/Curzibn/Luban) | 在 `album-api` 中用于选择结果的图片压缩。用户确认选择后，符合条件的图片会生成压缩 JPEG，其 FileProvider URI 通过 `resultUri` 返回。 |
 | AndroidX Media3 | [androidx/media](https://github.com/androidx/media) | 仅在可选 `album-video-media3` 中提供视频播放引擎，宿主可替换或省略。 |
 | ZoomImage | [panpf/zoomimage](https://github.com/panpf/zoomimage) | 在 `album-ui-view` 和 `album-ui-compose` 中分别通过 `ZoomImageView` 和 `ZoomImage` 实现大图预览，提供图片缩放、拖动等手势交互；图片加载仍由宿主配置的 `AlbumImageLoader` 负责。 |
 

@@ -12,7 +12,7 @@
 | Gradle path | `:album-api` |
 | Namespace | `com.github.sceneren.album.api` |
 | Min / compile SDK | 24 / 37 |
-| Main source files | 73 |
+| Main source files | 74 |
 | Compose / View Binding | disabled / disabled |
 
 ## Public API
@@ -27,6 +27,7 @@
 - `getMediaFeed(filter, bucketId, pageSize)`: returns source metadata and `Flow<PagingData<AlbumMedia>>`.
 - `getMediaDirectories(filter)`: returns MediaStore bucket summaries only under full access.
 - `registerPhotoPicker(activity, filter, maxSelectionCount, onResult)`: registers `PickVisualMedia` or `PickMultipleVisualMedia`; null count means no library-defined cap.
+- `AlbumPickerConfig.requestPhotoLocation` defaults to false and survives Intent transport and session restoration. The standalone registration overload also accepts this opt-in. `AlbumPhotoPickerContracts` sends the location-sharing extra for image and mixed requests on T extension 23+, or the AndroidX fallback extra to OEM pickers. The gallery permission button includes a host-declared `ACCESS_MEDIA_LOCATION` on API 29+ in the existing permission request.
 - `AlbumCameraPermissionRequestFactory.shouldRequest(context)`: returns true only when the merged Manifest declares `CAMERA` and it is not granted; the UI host then requests it before launching the system camera.
 - `removePersistedSelection`, `clearPersistedSelections`, `reconcilePersistedSelections`: maintain system-persisted URI grants and camera captures.
 - Models: `AlbumMedia`, `AlbumDirectory`, `AlbumMediaFilter`, `AlbumMediaType`, `AlbumMediaSource`, `AlbumMediaFeed`, `PhotoPickResult`.
@@ -48,7 +49,7 @@
 ## Dependencies
 
 - Public surface: AndroidX Activity KTX and Paging Runtime.
-- Internal: AndroidX Core/Lifecycle, Kotlin coroutines Android, Luban image compression.
+- Internal dependencies include AndroidX Core, Lifecycle, ExifInterface, Kotlin coroutines Android and Luban image compression.
 - Tests: JUnit, Robolectric, AndroidX Test Core, Paging test helpers, coroutine test.
 
 ## Boundary Rules
@@ -59,6 +60,7 @@
 
 ## Result and format handling
 
-- The original-copy materializer is removed. `AlbumUriImageCompressor` uses Luban URI decoding, target calculation and native JPEG encoding; checks quota before writing and atomically publishes a UUID-named compressed file. Source names never become output paths.
+- `AlbumUriImageCompressor` decodes the source URI with Luban, checks the output quota and atomically publishes a UUID-named JPEG. It writes the encoded image without copying source EXIF. Only `COMPRESSED` gives the item a distinct `resultUri`. All statuses retain the selected URI in `originalUri`.
+- `AlbumApi.readPhotoLatLong(context, item)` reads authorized EXIF from `item.originalUri` on IO. It returns a `DoubleArray` in latitude, longitude order or null for videos, unreadable sources, and missing or withheld GPS. Photo Picker results use the URI as granted. For ordinary MediaStore image rows on API 29+, the reader tries `MediaStore.setRequireOriginal` when the host holds `ACCESS_MEDIA_LOCATION`.
 - `AlbumGeneratedMediaCache` budgets half the currently available storage per compressed batch and evicts unused outputs/legacy copies by LRU. Current files and durable unreleased leases are protected across clients/process recreation. Release updates last-use time; failure/cancellation cleans unfinished/unpublished output. Oversized compressed output has a typed exception shown as “选择的文件太大” by both UIs.
 - Special-format tags use only case-insensitive filename extensions: `.livp` maps to MOTION_PHOTO and `.gif` to GIF. Ambiguous image/video extensions and missing names remain NONE; neither Photo Picker nor MediaStore queries special-format/XMP columns or probes image content for tags.

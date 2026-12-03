@@ -9,7 +9,9 @@ val publishedVersion = providers.environmentVariable("VERSION")
 android {
     namespace = providers.gradleProperty("appNamespace").get()
     compileSdk {
-        version = release(providers.gradleProperty("androidCompileSdk").get().toInt())
+        version = release(providers.gradleProperty("androidCompileSdk").get().toInt()) {
+            minorApiLevel = providers.gradleProperty("androidCompileSdkMinor").get().toInt()
+        }
     }
 
     defaultConfig {

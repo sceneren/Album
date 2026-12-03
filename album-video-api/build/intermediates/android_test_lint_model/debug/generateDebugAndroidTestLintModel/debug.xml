@@ -24,6 +24,6 @@
   <artifact
       type="INSTRUMENTATION_TEST"
       applicationId="com.github.sceneren.album.video.test"
-      desugaredMethodsFiles="C:\Users\Administrator\.gradle\caches\9.9.0\transforms\60e1843aa03306c1c2faed5b0c8ce754\transformed\D8BackportedDesugaredMethods.txt">
+      desugaredMethodsFiles="C:\Users\Administrator\.gradle\caches\9.9.3\transforms\71e1e37a5f83ca04f2a12d90228cf8ef\transformed\D8BackportedDesugaredMethods.txt">
   </artifact>
 </variant>

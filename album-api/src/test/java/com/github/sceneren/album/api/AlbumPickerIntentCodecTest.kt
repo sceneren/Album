@@ -26,11 +26,14 @@ class AlbumPickerIntentCodecTest {
             ),
             compression = AlbumCompressionConfig(enabled = true, skipAtOrBelowKb = 256),
             showPermissionUpgrade = false,
+            requestPhotoLocation = true,
         )
         val intent = AlbumPickerIntentCodec.putConfig(Intent(), config)
             .putExtra(AlbumPickerIntentCodec.EXTRA_SESSION_ID, "session")
 
         assertEquals(config, AlbumPickerIntentCodec.readConfig(intent))
+        val legacyIntent = Intent(intent).apply { removeExtra("album_picker.request_photo_location") }
+        assertEquals(false, AlbumPickerIntentCodec.readConfig(legacyIntent).requestPhotoLocation)
         assertEquals("session", intent.getStringExtra(AlbumPickerIntentCodec.EXTRA_SESSION_ID))
 
         val result = AlbumPickerResult(

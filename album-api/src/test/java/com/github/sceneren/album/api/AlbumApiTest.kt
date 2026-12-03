@@ -578,6 +578,7 @@ class AlbumApiTest {
             activity: ComponentActivity,
             mediaFilter: AlbumMediaFilter,
             maxSelectionCount: Int?,
+            requestPhotoLocation: Boolean,
             onResult: (PhotoPickResult) -> Unit,
         ): AlbumPhotoPickerLauncher = object : AlbumPhotoPickerLauncher {
             override val mediaFilter: AlbumMediaFilter = mediaFilter

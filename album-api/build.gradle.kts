@@ -5,7 +5,9 @@ plugins {
 android {
     namespace = providers.gradleProperty("albumApiNamespace").get()
     compileSdk {
-        version = release(providers.gradleProperty("androidCompileSdk").get().toInt())
+        version = release(providers.gradleProperty("androidCompileSdk").get().toInt()) {
+            minorApiLevel = providers.gradleProperty("androidCompileSdkMinor").get().toInt()
+        }
     }
 
     defaultConfig {
@@ -34,10 +36,14 @@ dependencies {
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.luban)
+    implementation(libs.androidx.exifinterface)
 
     testImplementation(libs.junit)
     testImplementation(libs.androidx.test.core.ktx)
     testImplementation(libs.androidx.paging.testing)
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.robolectric)
+
+    androidTestImplementation(libs.androidx.junit)
+    androidTestImplementation(libs.androidx.test.runner)
 }

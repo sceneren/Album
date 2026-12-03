@@ -30,6 +30,19 @@ object AlbumMediaPermissionRequestFactory {
         return (full + selected).toTypedArray()
     }
 
+    /** 点击相册授权入口时构建单次运行时权限请求。照片位置权限由宿主按需在 Manifest 声明。 */
+    fun create(context: Context, config: AlbumPickerConfig): Array<String> {
+        val mediaPermissions = create(config.mediaFilter)
+        return if (config.requestPhotoLocation && config.mediaFilter != AlbumMediaFilter.VIDEOS &&
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
+            Manifest.permission.ACCESS_MEDIA_LOCATION in declaredPermissions(context)
+        ) {
+            mediaPermissions + Manifest.permission.ACCESS_MEDIA_LOCATION
+        } else {
+            mediaPermissions
+        }
+    }
+
     /** 判断宿主最终合并的 Manifest 是否声明了当前系统版本需要申请的全部媒体权限。 */
     fun areDeclaredInManifest(
         context: Context,

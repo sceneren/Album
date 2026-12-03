@@ -8,11 +8,15 @@
     <string name="enable_compression">启用图片压缩（100KB 以下跳过）</string>
     <string name="enable_permission_request">启用内部权限申请</string>
     <string name="enable_camera">启用相机</string>
+    <string name="request_photo_location">请求照片拍摄地点</string>
     <string name="open_view_picker">打开 View 相册</string>
     <string name="open_compose_picker">打开 Compose 相册</string>
     <string name="open_embedded_picker">打开嵌入式相册</string>
     <string name="result_count">已返回 %1$d 项</string>
     <string name="result_item_format">%1$s: %2$s</string>
+    <string name="result_location">经纬度：%1$s</string>
+    <string name="result_location_loading">读取中…</string>
+    <string name="result_location_unavailable">未获取到</string>
     <string name="embedded_picker_title">宿主页面 · 选择照片</string>
     <string name="embedded_picker_cancel">取消</string>
     <string name="embedded_picker_preview">预览</string>

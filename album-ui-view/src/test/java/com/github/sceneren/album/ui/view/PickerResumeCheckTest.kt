@@ -1,5 +1,6 @@
 package com.github.sceneren.album.ui.view
 
+import android.Manifest
 import android.app.Activity
 import android.app.Dialog
 import android.animation.ObjectAnimator
@@ -12,6 +13,7 @@ import android.database.MatrixCursor
 import android.net.Uri
 import android.os.Looper
 import android.provider.MediaStore
+import android.view.View
 import androidx.lifecycle.lifecycleScope
 import androidx.test.core.app.ApplicationProvider
 import com.github.sceneren.album.api.AlbumApi
@@ -44,6 +46,35 @@ import java.util.concurrent.atomic.AtomicInteger
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class PickerResumeCheckTest {
+    @Test fun permissionBannerRequestsPhotoLocationTogetherOnlyAfterClick() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val permissions = arrayOf(
+            Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED,
+            Manifest.permission.ACCESS_MEDIA_LOCATION,
+        )
+        val pkg = shadowOf(context.packageManager).getInternalMutablePackageInfo(context.packageName)
+        val originalPermissions = pkg.requestedPermissions
+        val config = AlbumPickerConfig(AlbumMediaFilter.IMAGES, 1, requestPhotoLocation = true)
+        val intent = AlbumPickerIntentCodec.putConfig(Intent(context, AlbumPickerActivity::class.java), config)
+            .putExtra(AlbumPickerIntentCodec.EXTRA_SESSION_ID, AlbumPickerIntentCodec.newSessionId())
+        val previousLoader = ReflectionHelpers.getStaticField<AlbumImageLoader?>(AlbumUi::class.java, "configuredImageLoader")
+        AlbumUi.setImageLoader(AlbumImageLoader { _, _, _ -> })
+        val controller = Robolectric.buildActivity(AlbumPickerActivity::class.java, intent)
+        try {
+            pkg.requestedPermissions = permissions
+            val activity = controller.create().start().resume().get()
+            val banner = activity.findViewById<View>(R.id.auv_picker_permission)
+            pumpUntil { banner.visibility == View.VISIBLE }
+            assertNull(shadowOf(activity).lastRequestedPermission)
+            assertTrue(banner.performClick())
+            assertEquals(permissions.toList(), shadowOf(activity).lastRequestedPermission.requestedPermissions.toList())
+        } finally {
+            pkg.requestedPermissions = originalPermissions
+            controller.pause().stop().destroy()
+            ReflectionHelpers.setStaticField(AlbumUi::class.java, "configuredImageLoader", previousLoader)
+        }
+    }
+
     @Test fun resultDeliveredAfterResumeCannotSuppressNextForegroundChangeCheck() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val config = AlbumPickerConfig(AlbumMediaFilter.IMAGES, 9, camera = AlbumCameraConfig(enabled = false))

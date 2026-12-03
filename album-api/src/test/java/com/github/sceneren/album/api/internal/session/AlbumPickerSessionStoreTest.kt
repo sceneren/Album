@@ -1,5 +1,6 @@
 package com.github.sceneren.album.api.internal.session
 
+import android.content.Context
 import android.net.Uri
 import com.github.sceneren.album.api.AlbumCameraCaptureType
 import com.github.sceneren.album.api.AlbumCameraConfig
@@ -7,6 +8,7 @@ import com.github.sceneren.album.api.AlbumCompressionConfig
 import com.github.sceneren.album.api.AlbumMediaFilter
 import com.github.sceneren.album.api.AlbumMediaType
 import com.github.sceneren.album.api.AlbumPickerConfig
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Test
@@ -31,6 +33,7 @@ class AlbumPickerSessionStoreTest {
                 mixedMediaCaptureType = AlbumCameraCaptureType.VIDEO,
             ),
             compression = AlbumCompressionConfig(enabled = true, skipAtOrBelowKb = 200),
+            requestPhotoLocation = true,
         )
         val state = AlbumPickerSessionState(
             sessionId = "session-test",
@@ -65,5 +68,12 @@ class AlbumPickerSessionStoreTest {
         val restored = AlbumPickerSessionStore(context).load("session-test")
         assertNotNull(restored)
         assertEquals(state, restored)
+
+        val preferences = context.getSharedPreferences("album_picker_sessions", Context.MODE_PRIVATE)
+        val legacy = JSONObject(preferences.getString(state.sessionId, null)!!)
+        legacy.getJSONObject("config").remove("requestPhotoLocation")
+        preferences.edit().putString(state.sessionId, legacy.toString()).apply()
+        val legacyConfig = config.copy(requestPhotoLocation = false)
+        assertEquals(state.copy(config = legacyConfig), AlbumPickerSessionStore(context).load(state.sessionId))
     }
 }

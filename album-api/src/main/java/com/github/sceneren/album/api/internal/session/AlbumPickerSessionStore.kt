@@ -161,6 +161,7 @@ internal class AlbumPickerSessionStore(
         put("compressionEnabled", config.compression.enabled)
         put("skipKb", config.compression.skipAtOrBelowKb)
         put("showPermissionUpgrade", config.showPermissionUpgrade)
+        put("requestPhotoLocation", config.requestPhotoLocation)
     }
 
     /** 执行 `decodeConfig` 方法定义的处理。 */
@@ -177,6 +178,7 @@ internal class AlbumPickerSessionStore(
             skipAtOrBelowKb = json.getLong("skipKb"),
         ),
         showPermissionUpgrade = json.getBoolean("showPermissionUpgrade"),
+        requestPhotoLocation = json.optBoolean("requestPhotoLocation", false),
     )
 
     /** 执行 `encodeItems` 方法定义的处理。 */

@@ -27,5 +27,6 @@ class AlbumPickerConfigTest {
 
         assertEquals(false, config.compression.enabled)
         assertEquals(100L, config.compression.skipAtOrBelowKb)
+        assertEquals(false, config.requestPhotoLocation)
     }
 }

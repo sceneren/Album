@@ -20,6 +20,7 @@ graph TD
     Api --> Activity["AndroidX Activity Result"]
     Api --> Paging["Paging Runtime"]
     Api --> Luban["Luban Compression"]
+    Api --> Exif["AndroidX ExifInterface"]
     Api --> Coroutines["Kotlin Coroutines Android"]
 ```
 
@@ -37,7 +38,7 @@ graph TD
 | Scope | Aliases |
 |---|---|
 | Library public API | `androidx-activity-ktx`, `androidx-paging-runtime` |
-| Library implementation | `androidx-core-ktx`, `androidx-lifecycle-runtime-ktx`, `kotlinx-coroutines-android`, `luban` |
+| Library implementation | `androidx-core-ktx`, `androidx-lifecycle-runtime-ktx`, `kotlinx-coroutines-android`, `luban`, `androidx-exifinterface` |
 | Library tests | Paging test helpers, coroutine test, Robolectric |
 | UI libraries | `androidx-recyclerview`, `androidx-viewpager2`, `zoomimage-view`, `zoomimage-compose`, `androidx-paging-compose` |
 | Host UI | Activity Compose, lifecycle/ViewModel Compose, Paging Compose, Compose BOM/UI/Material3 |

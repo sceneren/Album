@@ -12,6 +12,7 @@ internal interface PickerRegistrar {
         activity: ComponentActivity,
         mediaFilter: AlbumMediaFilter,
         maxSelectionCount: Int?,
+        requestPhotoLocation: Boolean,
         onResult: (PhotoPickResult) -> Unit,
     ): AlbumPhotoPickerLauncher
 }

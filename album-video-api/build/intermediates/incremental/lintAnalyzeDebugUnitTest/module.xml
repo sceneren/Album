@@ -3,12 +3,12 @@
     dir="D:\StudioProjects_lib\Album\album-video-api"
     name=":album-video-api"
     type="LIBRARY"
-    maven="com.github.sceneren.Album:album-video-api:0.4.4"
-    agpVersion="9.5.1"
+    maven="com.github.sceneren.Album:album-video-api:0.4.6"
+    agpVersion="9.5.3"
     buildFolder="build"
-    bootClassPath="D:\Android\sdk\platforms\android-37.0\android.jar;D:\Android\sdk\build-tools\36.0.0\core-lambda-stubs.jar"
+    bootClassPath="D:\Android\sdk\platforms\android-37.1\android.jar;D:\Android\sdk\build-tools\36.0.0\core-lambda-stubs.jar"
     javaSourceLevel="11"
-    compileTarget="android-37.0"
+    compileTarget="android-37.1"
     neverShrinking="true"
     highlightGradualR8Api="false">
   <lintOptions

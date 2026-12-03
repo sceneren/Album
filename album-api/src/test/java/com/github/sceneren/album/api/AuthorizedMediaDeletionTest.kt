@@ -138,7 +138,7 @@ class AuthorizedMediaDeletionTest {
                 override suspend fun loadPage(mediaFilter: AlbumMediaFilter, bucketId: Long, offset: Int, limit: Int) = emptyList<AlbumMedia>()
             },
             pickerRegistrar = object : PickerRegistrar {
-                override fun register(activity: ComponentActivity, mediaFilter: AlbumMediaFilter, maxSelectionCount: Int?, onResult: (PhotoPickResult) -> Unit): AlbumPhotoPickerLauncher = error("Unused")
+                override fun register(activity: ComponentActivity, mediaFilter: AlbumMediaFilter, maxSelectionCount: Int?, requestPhotoLocation: Boolean, onResult: (PhotoPickResult) -> Unit): AlbumPhotoPickerLauncher = error("Unused")
             },
             photoPickerResultProcessor = PhotoPickerResultProcessor(grants, reader),
             grantManager = grants,

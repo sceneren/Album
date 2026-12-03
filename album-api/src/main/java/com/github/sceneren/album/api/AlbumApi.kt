@@ -8,6 +8,7 @@ import androidx.paging.PagingConfig
 import com.github.sceneren.album.api.internal.mediastore.AndroidMediaStoreDataSource
 import com.github.sceneren.album.api.internal.file.CompletedCameraMediaSource
 import com.github.sceneren.album.api.internal.file.AlbumGeneratedMediaCache
+import com.github.sceneren.album.api.internal.file.AlbumPhotoLocationReader
 import com.github.sceneren.album.api.internal.mediastore.AndroidMediaChangeObserver
 import com.github.sceneren.album.api.internal.mediastore.MediaStoreDataSource
 import com.github.sceneren.album.api.internal.mediastore.MediaStoreMediaPagingSource
@@ -303,10 +304,20 @@ class AlbumApi internal constructor(
         mediaFilter: AlbumMediaFilter = AlbumMediaFilter.IMAGES,
         maxSelectionCount: Int? = null,
         onResult: (PhotoPickResult) -> Unit,
+    ): AlbumPhotoPickerLauncher = registerPhotoPicker(activity, mediaFilter, maxSelectionCount, false, onResult)
+
+    /** 注册系统选图入口。[requestPhotoLocation] 启用后由支持的选择器询问是否分享所选照片的拍摄地点。 */
+    fun registerPhotoPicker(
+        activity: ComponentActivity,
+        mediaFilter: AlbumMediaFilter = AlbumMediaFilter.IMAGES,
+        maxSelectionCount: Int? = null,
+        requestPhotoLocation: Boolean,
+        onResult: (PhotoPickResult) -> Unit,
     ): AlbumPhotoPickerLauncher = pickerRegistrar.register(
         activity = activity,
         mediaFilter = mediaFilter,
         maxSelectionCount = maxSelectionCount,
+        requestPhotoLocation = requestPhotoLocation,
         onResult = onResult,
     )
 
@@ -513,6 +524,14 @@ class AlbumApi internal constructor(
         AlbumPickerClient(
             context = context.applicationContext,
         )
+
+    /** 从结果的原始图片 URI 读取可访问的 EXIF 坐标，依次为纬度、经度。没有可用坐标时返回 null。 */
+    suspend fun readPhotoLatLong(context: Context, item: AlbumPickerResultItem): DoubleArray? {
+        if (item.mediaType != AlbumMediaType.IMAGE) return null
+        return withContext(ioDispatcher) {
+            AlbumPhotoLocationReader.read(context.applicationContext, item.originalUri)
+        }
+    }
 
     /**
      * Mark generated result files unused after uploading/consuming them. They remain reusable until

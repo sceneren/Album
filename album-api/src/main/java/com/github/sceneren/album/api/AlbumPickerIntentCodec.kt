@@ -26,6 +26,7 @@ object AlbumPickerIntentCodec {
     private const val EXTRA_SKIP_KB = "album_picker.skip_kb"
     /** 表示 `EXTRA_PERMISSION_UPGRADE` 对应的数据。 */
     private const val EXTRA_PERMISSION_UPGRADE = "album_picker.permission_upgrade"
+    private const val EXTRA_REQUEST_PHOTO_LOCATION = "album_picker.request_photo_location"
 
     /** 表示 `EXTRA_RESULT_ORIGINAL_URIS` 对应的数据。 */
     private const val EXTRA_RESULT_ORIGINAL_URIS = "album_picker.result.original_uris"
@@ -47,6 +48,7 @@ object AlbumPickerIntentCodec {
         putExtra(EXTRA_COMPRESSION_ENABLED, config.compression.enabled)
         putExtra(EXTRA_SKIP_KB, config.compression.skipAtOrBelowKb)
         putExtra(EXTRA_PERMISSION_UPGRADE, config.showPermissionUpgrade)
+        putExtra(EXTRA_REQUEST_PHOTO_LOCATION, config.requestPhotoLocation)
     }
 
     /** 获取 `readConfig` 所需的数据。 */
@@ -69,6 +71,7 @@ object AlbumPickerIntentCodec {
             skipAtOrBelowKb = intent.getLongExtra(EXTRA_SKIP_KB, 100L),
         ),
         showPermissionUpgrade = intent.getBooleanExtra(EXTRA_PERMISSION_UPGRADE, true),
+        requestPhotoLocation = intent.getBooleanExtra(EXTRA_REQUEST_PHOTO_LOCATION, false),
     )
 
     /** 执行 `newSessionId` 方法定义的处理。 */
