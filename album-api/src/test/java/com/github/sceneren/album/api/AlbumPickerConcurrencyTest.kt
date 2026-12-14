@@ -38,6 +38,7 @@ class AlbumPickerConcurrencyTest {
         changes.awaitAll()
         bucket.await()
         val snapshot = first.snapshotAsync(session.sessionId)
+        assertEquals(snapshot, second.snapshotOrNullAsync(session.sessionId))
         assertEquals(media.map { it.uri }.toSet(), snapshot.selectedUris)
         assertEquals(123L, snapshot.bucketId)
     }
@@ -62,12 +63,15 @@ class AlbumPickerConcurrencyTest {
             val toggling = async(start = CoroutineStart.UNDISPATCHED) {
                 second.toggleSelection(session.sessionId, original.asPickerTestMedia())
             }
+            val refresh = async(start = CoroutineStart.UNDISPATCHED) { second.snapshotOrNullAsync(session.sessionId) }
             val cancelling = async(start = CoroutineStart.UNDISPATCHED) { second.cancel(session.sessionId) }
+            assertFalse(refresh.isCompleted)
             assertFalse(toggling.isCompleted)
             assertFalse(cancelling.isCompleted)
             release.countDown()
             assertEquals(1, confirming.await().items.size)
             assertTrue(toggling.await().isFailure)
+            assertNull(refresh.await())
             cancelling.await()
             assertTrue(runCatching { first.snapshotAsync(session.sessionId) }.isFailure)
         } finally {
@@ -84,6 +88,7 @@ class AlbumPickerConcurrencyTest {
         val cancelled = async(start = CoroutineStart.UNDISPATCHED) { client.cancel(session.sessionId) }
         writes.awaitAll()
         cancelled.await()
+        assertNull(client.snapshotOrNullAsync(session.sessionId))
         assertTrue(client.toggleSelection(session.sessionId, File(context.cacheDir, "late.jpg").asPickerTestMedia()).isFailure)
         assertTrue(runCatching { client.snapshotAsync(session.sessionId) }.isFailure)
     }

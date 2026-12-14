@@ -115,6 +115,8 @@ class AlbumPickerActivity : ComponentActivity() {
     private var isProcessingPhotoPickerResult = false
     private var photoPickerRefreshCompletion: CompletableDeferred<Unit>? = null
     private var isCancelling = false
+    /** 系统选图或其他页面回调延迟到达时，不再展示提示或发起新刷新。 */
+    private val isPickerClosing: Boolean get() = isCancelling || isFinishing || isDestroyed
     private var isCameraPermissionRequestInFlight = false
     private var pendingCameraMediaType: AlbumMediaType? = null
     private var activeFeedSignature: FeedSignature? = null
@@ -453,7 +455,7 @@ class AlbumPickerActivity : ComponentActivity() {
     }
 
     private suspend fun refreshContentNow() {
-        if (isConfirming || isCancelling || isFinishing || isDestroyed) return
+        if (isConfirming || isPickerClosing) return
         val layout = grid.layoutManager as GridLayoutManager
         val loaded = mediaAdapter.snapshot().items
         val mediaOffset = actionAdapter.itemCount + cameraAdapter.itemCount
@@ -461,7 +463,7 @@ class AlbumPickerActivity : ComponentActivity() {
             .mapNotNull { loaded.getOrNull(it - mediaOffset)?.uri }
         mediaChangeTracker.setObservedUris(visible + session.selectedUris)
         val mediaChanged = mediaChangeTracker.hasChanges().getOrDefault(false)
-        if (isConfirming || isCancelling || isFinishing || isDestroyed) return
+        if (isConfirming || isPickerClosing) return
         val previousAccessStatus = accessStatus
         accessStatus = api.getMediaAccessStatus(config.mediaFilter)
         val canBrowseDirectories = accessStatus == MediaAccessStatus.FULL
@@ -493,8 +495,19 @@ class AlbumPickerActivity : ComponentActivity() {
                 applicationName,
             )
         }
-        val current = client.snapshotAsync(session.sessionId)
-        if (isConfirming || isCancelling || isFinishing || isDestroyed) return
+        val current = client.snapshotOrNullAsync(session.sessionId)
+        // 确认或取消完成后不处理迟到的刷新，仍在前台的失效会话只按取消退出。
+        if (isConfirming || isPickerClosing) return
+        if (current == null) {
+            isCancelling = true
+            setResult(RESULT_CANCELED)
+            hideProcessingDialog()
+            messageToast?.cancel()
+            messageToast = null
+            AlbumUi.showToast(applicationContext, getString(R.string.auv_session_expired))
+            finish()
+            return
+        }
         renderSession(current)
         val targetSignature = FeedSignature(
             mediaFilter = config.mediaFilter,
@@ -685,6 +698,7 @@ class AlbumPickerActivity : ComponentActivity() {
 
     /** 执行 `showMessage` 方法定义的处理。 */
     private fun showMessage(message: CharSequence) {
+        if (isPickerClosing) return
         messageToast?.cancel()
         messageToast = AlbumUi.showToast(this, message)
     }
@@ -722,20 +736,22 @@ class AlbumPickerActivity : ComponentActivity() {
 
     /** 返回后立即显示转圈，持续到结果处理和列表刷新结束；取消选择不显示。 */
     private fun handlePhotoPickerResult(uris: List<android.net.Uri>) {
+        if (isProcessingPhotoPickerResult || isConfirming || isPickerClosing) return
         if (uris.isEmpty()) { refreshContent(); return }
-        if (isProcessingPhotoPickerResult || isFinishing || isDestroyed) return
         isProcessingPhotoPickerResult = true
         showProcessingDialog()
         lifecycleScope.launch {
             val completion = CompletableDeferred<Unit>()
             try {
                 sessionOpened.await()
-                if (!isSessionReady) return@launch
+                if (!isSessionReady || isPickerClosing) return@launch
                 val result = api.processPhotoPickerResult(uris, config.mediaFilter)
+                if (isPickerClosing) return@launch
                 if (result is PhotoPickResult.Failed) showMessage(getString(R.string.auv_selection_failed))
                 photoPickerRefreshCompletion = completion
                 refreshContent()
                 completion.await()
+                if (isPickerClosing) return@launch
                 // Let the requested Paging generation start before observing its terminal state.
                 yield()
                 mediaAdapter.loadStateFlow.awaitNotLoading()

@@ -3,6 +3,7 @@ package com.github.sceneren.album.ui.compose
 import android.Manifest
 import android.content.ActivityNotFoundException
 import android.net.Uri
+import android.util.Log
 import androidx.core.net.toUri
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
@@ -143,7 +144,9 @@ import com.github.sceneren.album.video.AlbumVideoPlayerFactory
 import com.github.sceneren.album.ui.compose.internal.video.VideoPreviewSession
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.yield
@@ -294,15 +297,18 @@ internal fun AlbumPickerHost(
     var directories by remember { mutableStateOf<List<AlbumDirectory>>(emptyList()) }
     var preview by remember { mutableStateOf<PreviewState?>(null) }
     var isConfirming by remember { mutableStateOf(false) }
-    var isProcessingPhotoPickerResult by remember { mutableStateOf(false) }
-    var photoPickerRefreshCompletion by remember { mutableStateOf<CompletableDeferred<Unit>?>(null) }
+    // 同一会话的普通刷新与选图结果刷新串行，后者直接等待自身的检查，不依赖下一次队列消费。
+    val refreshMutex = remember(sessionOpened) { Mutex() }
+    // 结果读取与分页等待可以随本次会话单独取消，不影响退出动画和最终回调。
+    val photoPickerScope = key(sessionOpened) { rememberCoroutineScope() }
+    var isProcessingPhotoPickerResult by remember(sessionOpened) { mutableStateOf(false) }
     var isCancelling by remember { mutableStateOf(false) }
     var isFinished by remember { mutableStateOf(false) }
     var pendingCompletion by remember { mutableStateOf<PickerCompletion?>(null) }
-    val refreshRequests = remember(config, sessionId) {
+    val refreshRequests = remember(sessionOpened) {
         Channel<Unit>(Channel.CONFLATED).apply { trySend(Unit) }
     }
-    var isExternalLauncherInFlight by remember { mutableStateOf(false) }
+    var isExternalLauncherInFlight by remember(sessionOpened) { mutableStateOf(false) }
     var isCameraPermissionRequestInFlight by remember { mutableStateOf(false) }
     var pendingCameraMediaType by rememberSaveable { mutableStateOf<AlbumMediaType?>(null) }
     var previewLoadJob by remember { mutableStateOf<Job?>(null) }
@@ -310,6 +316,7 @@ internal fun AlbumPickerHost(
 
     /** 执行 `showMessage` 方法定义的处理。 */
     fun showMessage(message: CharSequence) {
+        if (isFinished) return
         messageToast?.cancel()
         messageToast = AlbumUi.showToast(context, message)
     }
@@ -321,19 +328,39 @@ internal fun AlbumPickerHost(
         }
     }
 
-    /** 更新 `refreshContentNow` 对应的状态。 */
-    suspend fun refreshContentNow() {
-        if (isConfirming || isCancelling || isFinished) return
+    /** 仅结束当前宿主的选择，等退出动画结束后由现有完成回调通知调用方。 */
+    fun finishCancelled() {
+        isCancelling = true
+        pendingCompletion = PickerCompletion.Cancelled
+        isFinished = true
+        visibilityState.targetState = false
+        // 宿主可能继续留在组合内。取消等锁、分页及结果回调，不等待阻塞中的系统读取。
+        isProcessingPhotoPickerResult = false
+        photoPickerScope.cancel()
+    }
+
+    /** 所有刷新共用会话级互斥锁，提前退出、失败和取消时均由 withLock 释放。 */
+    suspend fun refreshContentNow(): Unit = refreshMutex.withLock {
+        if (isConfirming || isCancelling || isFinished) return@withLock
         mediaChangeTracker.setObservedUris(visibleMediaUris + session.selectedUris)
         val mediaChanged = mediaChangeTracker.hasChanges().getOrDefault(false)
         // Confirmation/cancellation can remove the session while the provider check is suspended.
-        if (isConfirming || isCancelling || isFinished) return
+        if (isConfirming || isCancelling || isFinished) return@withLock
         val previousAccessStatus = accessStatus
         val latestAccessStatus = api.getMediaAccessStatus(config.mediaFilter)
         val accessChanged = previousAccessStatus != latestAccessStatus
         accessStatus = latestAccessStatus
-        val current = client.snapshotAsync(session.sessionId)
-        if (isConfirming || isCancelling || isFinished) return
+        val current = client.snapshotOrNullAsync(session.sessionId)
+        // 读锁排在确认或取消之后时，保留原来的完成结果，不再提示或重复退出。
+        if (isConfirming || isCancelling || isFinished) return@withLock
+        if (current == null) {
+            finishCancelled()
+            // 旧的默认提示不能排在失效提示前，新提示应在选择器退出后继续可见。
+            messageToast?.cancel()
+            messageToast = null
+            AlbumUi.showToast(applicationContext, applicationContext.getString(R.string.auc_session_expired))
+            return@withLock
+        }
         session = current
         val targetSignature = ComposeFeedSignature(
             mediaFilter = config.mediaFilter,
@@ -396,30 +423,29 @@ internal fun AlbumPickerHost(
 
     /** 执行 `handlePhotoPickerResult` 方法定义的处理。 */
     fun handlePhotoPickerResult(uris: List<Uri>) {
+        if (isProcessingPhotoPickerResult || isConfirming || isFinished) return
         if (uris.isEmpty()) {
             isExternalLauncherInFlight = false
             refreshContent()
             return
         }
-        if (isProcessingPhotoPickerResult || isFinished) return
         isProcessingPhotoPickerResult = true
         isExternalLauncherInFlight = true
-        scope.launch {
-            val completion = CompletableDeferred<Unit>()
+        photoPickerScope.launch {
             try {
                 sessionOpened.await()
-                if (!isSessionReady) return@launch
+                if (!isSessionReady || isFinished) return@launch
                 val result = api.processPhotoPickerResult(
                     uris = uris,
                     mediaFilter = config.mediaFilter,
                     maxSelectionCount = null,
                 )
+                if (isFinished) return@launch
                 if (result is PhotoPickResult.Failed) {
                     showMessage(applicationContext.getString(R.string.auc_selection_failed))
                 }
-                photoPickerRefreshCompletion = completion
-                refreshContent()
-                completion.await()
+                refreshContentNow()
+                if (isFinished) return@launch
                 yield()
                 val targetFeed = feed
                 if (targetFeed != null) {
@@ -433,8 +459,6 @@ internal fun AlbumPickerHost(
             } catch (_: Exception) {
                 showMessage(applicationContext.getString(R.string.auc_selection_failed))
             } finally {
-                if (photoPickerRefreshCompletion === completion) photoPickerRefreshCompletion = null
-                completion.cancel()
                 isProcessingPhotoPickerResult = false
                 isExternalLauncherInFlight = false
             }
@@ -694,16 +718,18 @@ internal fun AlbumPickerHost(
             closePreview()
             return
         }
-        isCancelling = true
-        // Navigation must not queue behind provider image IO. Close immediately; finish
-        // private session cleanup independently even when the host removes this composition.
-        pendingCompletion = PickerCompletion.Cancelled
-        isFinished = true
-        visibilityState.targetState = false
+        // 取消应立即退场，即使宿主退出组合也要独立完成当前会话的清理。
+        finishCancelled()
         scope.launch {
             kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
                 sessionOpened.await()
-                runCatching { client.cancel(session.sessionId) }
+                try {
+                    client.cancel(session.sessionId)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (failure: Exception) {
+                    Log.w("AlbumPicker", "退出相册后清理选择会话失败", failure)
+                }
             }
         }
     }
@@ -737,45 +763,39 @@ internal fun AlbumPickerHost(
             messageToast?.cancel()
         }
     }
-    val stateOwner = remember { Any() }
-    DisposableEffect(state, stateOwner) {
-        state?.attach(stateOwner)
-        onDispose { state?.detach(stateOwner) }
-    }
-    // Read during composition so a nested screen update also refreshes the host's action state.
-    val selectedItems = session.selectedItems
-    val hostProcessing = isConfirming || isProcessingPhotoPickerResult || isCancelling || isFinished
-    SideEffect {
-        state?.update(
-            token = stateOwner,
-            selected = selectedItems,
-            processing = hostProcessing,
-            callbacks = AlbumPickerState.Actions(
-                confirm = ::confirmSelection,
-                preview = ::showSelectedPreview,
-                cancel = ::cancelPicker,
-                refresh = ::refreshContent,
-            ),
-        )
+    // 退场后即使嵌入宿主不移除组件，也要解除状态绑定，清除加载态且不再接受操作。
+    if (!isFinished) {
+        val stateOwner = remember { Any() }
+        DisposableEffect(state, stateOwner) {
+            state?.attach(stateOwner)
+            onDispose { state?.detach(stateOwner) }
+        }
+        // Read during composition so a nested screen update also refreshes the host's action state.
+        val selectedItems = session.selectedItems
+        val hostProcessing = isConfirming || isProcessingPhotoPickerResult
+        SideEffect {
+            state?.update(
+                token = stateOwner,
+                selected = selectedItems,
+                processing = hostProcessing,
+                callbacks = AlbumPickerState.Actions(
+                    confirm = ::confirmSelection,
+                    preview = ::showSelectedPreview,
+                    cancel = ::cancelPicker,
+                    refresh = ::refreshContent,
+                ),
+            )
+        }
+        LaunchedEffect(refreshRequests) {
+            sessionOpened.await()
+            for (request in refreshRequests) {
+                refreshContentNow()
+            }
+        }
     }
     val occupiesInput = !isFinished || visibilityState.currentState ||
         visibilityState.targetState || !visibilityState.isIdle
     BackHandler(enabled = occupiesInput && (!embedded || preview != null), onBack = ::cancelPicker)
-    LaunchedEffect(refreshRequests) {
-        sessionOpened.await()
-        for (request in refreshRequests) {
-            if (!isFinished) {
-                val completion = photoPickerRefreshCompletion
-                try {
-                    refreshContentNow()
-                    completion?.complete(Unit)
-                } catch (failure: Throwable) {
-                    completion?.completeExceptionally(failure)
-                    throw failure
-                }
-            }
-        }
-    }
     // Do not let a child transition (e.g. a loading spinner) indefinitely delay host dismissal.
     LaunchedEffect(isFinished) {
         if (isFinished) {

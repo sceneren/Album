@@ -10,3 +10,4 @@
 .cxx
 local.properties
 /.codegraph/
+/album-video-api/build/

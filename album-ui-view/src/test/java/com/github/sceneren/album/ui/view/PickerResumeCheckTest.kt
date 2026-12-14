@@ -75,6 +75,32 @@ class PickerResumeCheckTest {
         }
     }
 
+    /** 在后台破坏已打开的选择会话，恢复时应可取消退出且不交付错误结果。 */
+    @Test fun unreadableSessionOnResumeFinishesWithCancellation() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val config = AlbumPickerConfig(AlbumMediaFilter.IMAGES, 9, camera = AlbumCameraConfig(enabled = false))
+        val session = AlbumApi.create(context).createPickerClient(context).openSession(config)
+        val intent = AlbumPickerIntentCodec.putConfig(Intent(context, AlbumPickerActivity::class.java), config)
+            .putExtra(AlbumPickerIntentCodec.EXTRA_SESSION_ID, session.sessionId)
+        val previous = ReflectionHelpers.getStaticField<AlbumImageLoader?>(AlbumUi::class.java, "configuredImageLoader")
+        AlbumUi.setImageLoader(AlbumImageLoader { _, _, _ -> })
+        val controller = Robolectric.buildActivity(AlbumPickerActivity::class.java, intent).setup()
+        try {
+            val activity = controller.get()
+            pumpUntil { ReflectionHelpers.getField<Boolean>(activity, "isSessionReady") }
+            controller.pause().stop()
+            context.getSharedPreferences("album_picker_sessions", Context.MODE_PRIVATE)
+                .edit().putString(session.sessionId, "invalid-json").apply()
+            controller.start().resume()
+            pumpUntil { activity.isFinishing }
+            assertEquals(Activity.RESULT_CANCELED, shadowOf(activity).resultCode)
+            assertEquals("相册选择已失效，请重新选择", ShadowToast.getTextOfLatestToast())
+        } finally {
+            controller.pause().stop().destroy()
+            ReflectionHelpers.setStaticField(AlbumUi::class.java, "configuredImageLoader", previous)
+        }
+    }
+
     @Test fun resultDeliveredAfterResumeCannotSuppressNextForegroundChangeCheck() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val config = AlbumPickerConfig(AlbumMediaFilter.IMAGES, 9, camera = AlbumCameraConfig(enabled = false))
@@ -165,6 +191,51 @@ class PickerResumeCheckTest {
         }
     }
 
+    /** 元数据读取期间恢复 Activity，旧会话已丢失时立即停止转圈，迟到的失败不再提示。 */
+    @Test fun expiredSessionWhileViewReadsFailedResult() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val config = AlbumPickerConfig(AlbumMediaFilter.IMAGES, 9, camera = AlbumCameraConfig(enabled = false))
+        val session = AlbumApi.create(context).createPickerClient(context).openSession(config)
+        val intent = AlbumPickerIntentCodec.putConfig(Intent(context, AlbumPickerActivity::class.java), config)
+            .putExtra(AlbumPickerIntentCodec.EXTRA_SESSION_ID, session.sessionId)
+        val provider = BlockingPickerProvider(true)
+        ShadowContentResolver.registerProviderInternal("view-expiry", provider)
+        val previous = ReflectionHelpers.getStaticField<AlbumImageLoader?>(AlbumUi::class.java, "configuredImageLoader")
+        val messages = mutableListOf<String>()
+        AlbumUi.setImageLoader(AlbumImageLoader { _, _, _ -> })
+        AlbumUi.setToastHandler { messages.add(it.toString()) }
+        val controller = Robolectric.buildActivity(AlbumPickerActivity::class.java, intent)
+        try {
+            val activity = controller.create().start().resume().get()
+            pumpUntil { ReflectionHelpers.getField<Boolean>(activity, "isSessionReady") }
+            ReflectionHelpers.getField<AlbumPhotoPickerLauncher>(activity, "photoPicker").launch()
+            val request = shadowOf(activity).nextStartedActivityForResult
+            activity.activityResultRegistry.dispatchResult(request.requestCode, Activity.RESULT_OK,
+                Intent().setData(Uri.parse("content://view-expiry/${UUID.randomUUID()}")))
+            pumpUntil { provider.entered.count == 0L }
+            val dialog = ReflectionHelpers.getField<Dialog>(activity, "processingDialog")
+            assertTrue(dialog.isShowing)
+            controller.pause().stop()
+            context.getSharedPreferences("album_picker_sessions", Context.MODE_PRIVATE)
+                .edit().remove(session.sessionId).apply()
+            controller.start().resume()
+            pumpUntil { activity.isFinishing }
+            val showingAtExit = dialog.isShowing
+            provider.release.countDown()
+            pumpUntil { !ReflectionHelpers.getField<Boolean>(activity, "isProcessingPhotoPickerResult") }
+            assertEquals(listOf(activity.getString(R.string.auv_session_expired)), messages)
+            assertFalse(showingAtExit)
+            assertEquals(Activity.RESULT_CANCELED, shadowOf(activity).resultCode)
+            assertNull(ReflectionHelpers.getField<ObjectAnimator?>(activity, "processingSpinnerAnimator"))
+        } finally {
+            provider.release.countDown()
+            provider.refreshRelease.countDown()
+            controller.pause().stop().destroy()
+            AlbumUi.setToastHandler(null)
+            ReflectionHelpers.setStaticField(AlbumUi::class.java, "configuredImageLoader", previous)
+        }
+    }
+
     @Test fun destroyingThePickerDismissesTheDialogWhileResultIoIsBlocked() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val config = AlbumPickerConfig(AlbumMediaFilter.IMAGES, 9, camera = AlbumCameraConfig(enabled = false))
@@ -202,8 +273,9 @@ class PickerResumeCheckTest {
     private fun pumpUntil(condition: () -> Boolean) {
         val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
         while (!condition() && System.nanoTime() < deadline) {
-            shadowOf(Looper.getMainLooper()).idle()
-            Thread.sleep(5)
+            // 同时推进 Paging 等待空闲使用的虚拟时间，避免空转等待真实时间。
+            shadowOf(Looper.getMainLooper()).idleFor(5, TimeUnit.MILLISECONDS)
+            Thread.yield()
         }
         shadowOf(Looper.getMainLooper()).idle()
         assertTrue("The asynchronous picker operation did not finish", condition())

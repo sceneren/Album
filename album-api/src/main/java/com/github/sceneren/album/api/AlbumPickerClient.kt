@@ -74,6 +74,14 @@ class AlbumPickerClient internal constructor(
     suspend fun snapshotAsync(sessionId: String): AlbumPickerSessionSnapshot =
         sessionOnIo(sessionId) { requireState(sessionId).toSnapshot() }
 
+    /**
+     * 刷新时在同一会话锁内读取快照，不重建已关闭的选择会话。
+     * @param sessionId 选择器当前打开的会话标识。
+     * @return 当前选择状态。确认、取消、过期清理后或内容无法解码时返回空。
+     */
+    suspend fun snapshotOrNullAsync(sessionId: String): AlbumPickerSessionSnapshot? =
+        sessionOnIo(sessionId) { store.load(sessionId)?.toSnapshot() }
+
     private suspend fun <T> sessionOnIo(sessionId: String, block: suspend () -> T): T =
         store.withSessionLock(sessionId) { withContext(Dispatchers.IO) { block() } }
 
